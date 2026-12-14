@@ -70,6 +70,11 @@ android {
         // (android.util.Log / SystemClock return default values).
         unitTests.isReturnDefaultValues = true
     }
+    lint {
+        // Termux-style execution of binaries from app-private storage requires targetSdk 28.
+        // This is intentional for GitHub/F-Droid-style distribution, not Google Play.
+        disable += "ExpiredTargetSdkVersion"
+    }
 }
 
 dependencies {

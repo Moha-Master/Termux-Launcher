@@ -11,14 +11,17 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
           java-version: "21"
 
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4.0.4
+        with:
+          # Install only the required SDK package; the legacy `tools` package was removed.
+          packages: platform-tools
 
       - name: Prepare signing keystore
         id: keystore
@@ -57,7 +60,7 @@ jobs:
           cp "$apk" "terminal-launcher-${GITHUB_REF_NAME}.apk"
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3.0.6
         with:
           files: terminal-launcher-${{ github.ref_name }}.apk
           generate_release_notes: true
