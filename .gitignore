@@ -1,0 +1,30 @@
+# Gradle
+.gradle/
+build/
+.kotlin/
+local.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Android artifacts
+/captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+
+# Signing material — never commit
+*.jks
+*.keystore
+keystore.properties
+
+# Logs / temp
+*.log
+*.tmp

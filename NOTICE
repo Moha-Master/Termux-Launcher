@@ -1,0 +1,100 @@
+NOTICE
+======
+
+This project incorporates code from the following third-party sources:
+
+------------------------------------------------------------------------
+Termux terminal-emulator and terminal-view libraries
+------------------------------------------------------------------------
+
+Copyright (c) 2020 Termux. All rights reserved.
+
+Source: https://github.com/termux/termux-app
+  - app/src/main/java/com/termux/terminal/**  (terminal-emulator)
+  - app/src/main/java/com/termux/view/**      (terminal-view)
+  - app/src/main/cpp/termux.c                 (JNI pty layer)
+  - app/src/test/java/com/termux/terminal/**  (regression tests)
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use these files except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+The terminal-emulator library is derived from Jack Palevich's
+Android Terminal Emulator (Apache 2.0).
+
+------------------------------------------------------------------------
+Termux bootstrap (assets/env/bootstrap.zip)
+------------------------------------------------------------------------
+
+The bundled bootstrap archive (assets/env/bootstrap.zip) is the official
+Termux base package set for aarch64, version 2026.08.23-r1, built by the
+Termux package build system (termux-packages). It contains a large number
+of third-party packages (bash, GNU coreutils, apt, dpkg, etc.), each
+licensed under its own upstream license (GPL, BSD, MIT, ...).
+
+Source: https://github.com/termux/termux-packages
+Bootstrap: https://github.com/termux/termux-packages/releases
+(bootstrap-2026.08.23-r1+apt.android-7, bootstrap-aarch64.zip)
+
+License compliance: this project merely redistributes the prebuilt
+packages as-is. For each package's exact license text, consult the
+upstream project and the license files shipped inside the package
+(assets/env/bootstrap.zip, e.g. usr/share/doc/*/copyright).
+
+------------------------------------------------------------------------
+proot (assets/env/proot)
+------------------------------------------------------------------------
+
+proot 5.1.107.92 (Termux fork), user-mode chroot via ptrace.
+
+Copyright (c) 2013-2023  Vincent Lefevre, and contributors.
+
+Source: https://github.com/termux/proot
+
+Licensed under the GNU General Public License, Version 2 (GPLv2+).
+See https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
+
+A modified binary is shipped (DT_RUNPATH rewritten from
+/data/data/com.termux/files/usr/lib to $ORIGIN/../lib). Because the
+binary is a derivative work, the complete corresponding source of this
+modified version is available on request; modifications consist solely
+of the RUNPATH relocation described above.
+
+------------------------------------------------------------------------
+proot loader (assets/env/proot-loader, assets/env/proot-loader32)
+------------------------------------------------------------------------
+
+User-mode dynamic linker loader shipped alongside proot.
+
+Source: https://github.com/termux/proot
+
+Licensed under the GNU General Public License, Version 2 (GPLv2+).
+
+------------------------------------------------------------------------
+libtalloc (assets/env/libtalloc.so.2)
+------------------------------------------------------------------------
+
+talloc 2.4.3, hierarchical memory allocator.
+
+Source: https://samba.org/~/tridge/talloc/
+
+Licensed under the GNU Lesser General Public License, Version 3
+(LGPLv3+). See https://www.gnu.org/licenses/lgpl-3.0.txt
+
+------------------------------------------------------------------------
+libandroid-shmem (assets/env/libandroid-shmem.so)
+------------------------------------------------------------------------
+
+Termux wrapper providing shm_open() on Android.
+
+Source: https://github.com/termux/termux-packages
+
+Licensed under the BSD 3-Clause License.

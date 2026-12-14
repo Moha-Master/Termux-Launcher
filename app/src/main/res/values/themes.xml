@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light base; values-night supplies the dark variant (DayNight by resource
+         qualifier, since android:Theme.Material has no DayNight parent before API 29). -->
+    <style name="Theme.TerminalLauncher" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

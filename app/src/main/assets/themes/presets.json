@@ -1,0 +1,30 @@
+[
+  {
+    "name": "Ubuntu",
+    "variant": "both",
+    "font": "UbuntuMono",
+    "backgroundOpacity": 1.0,
+    "palette": {
+      "background": "#300A24",
+      "foreground": "#FFFFFF",
+      "cursorColor": "#FFFFFF",
+      "selectionBackground": "#FFFFFF",
+      "black": "#171421",
+      "red": "#C21A23",
+      "green": "#26A269",
+      "yellow": "#A2734C",
+      "blue": "#0037DA",
+      "purple": "#881798",
+      "cyan": "#3A96DD",
+      "white": "#CCCCCC",
+      "brightBlack": "#767676",
+      "brightRed": "#C01C28",
+      "brightGreen": "#26A269",
+      "brightYellow": "#A2734C",
+      "brightBlue": "#08458F",
+      "brightPurple": "#A347BA",
+      "brightCyan": "#2C9FB3",
+      "brightWhite": "#F2F2F2"
+    }
+  }
+]
