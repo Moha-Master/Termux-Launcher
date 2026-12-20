@@ -43,10 +43,12 @@ import cafe.jiahui.terminallauncher.model.BuiltInAction
 import cafe.jiahui.terminallauncher.model.BuiltInActionType
 import cafe.jiahui.terminallauncher.model.CommandItem
 import cafe.jiahui.terminallauncher.model.ChipEntry
+import cafe.jiahui.terminallauncher.model.ChipHint
 import cafe.jiahui.terminallauncher.model.HiddenApp
 import cafe.jiahui.terminallauncher.model.LaunchableItem
 import cafe.jiahui.terminallauncher.model.PinnedItem
 import cafe.jiahui.terminallauncher.model.PinnedShortcut
+import cafe.jiahui.terminallauncher.model.Settings
 import cafe.jiahui.terminallauncher.model.ShortcutAction
 import cafe.jiahui.terminallauncher.search.AppSearcher
 import cafe.jiahui.terminallauncher.search.PinyinUtil
@@ -55,9 +57,36 @@ import com.jakewharton.processphoenix.ProcessPhoenix
 import com.termux.view.TerminalView
 
 /** Shell-builtin names our built-in commands must not intercept in terminal mode. */
-private val SHELL_RESERVED_COMMANDS = setOf("clear", "alias")
+private val SHELL_RESERVED_COMMANDS = setOf("clear")
 
 private const val TERMINAL_TEXT_SIZE = 42
+
+/** Parsed `alias<connector>name<connector>target` input.
+ *
+ * `targetQuery == null` means the second connector has not been typed yet.
+ * An empty (but non-null) target query means the user has typed the second
+ * connector and is now choosing the target from the normal launch list.
+ */
+internal data class AliasCommandParse(
+    val aliasName: String,
+    val targetQuery: String?,
+)
+
+internal fun parseAliasCommandInput(text: String, connector: String): AliasCommandParse? {
+    if (connector.isEmpty()) return null
+    val prefix = "alias$connector"
+    if (!text.startsWith(prefix)) return null
+    val remainder = text.substring(prefix.length)
+    val separatorIndex = remainder.indexOf(connector)
+    return if (separatorIndex < 0) {
+        AliasCommandParse(remainder.trim(), null)
+    } else {
+        AliasCommandParse(
+            remainder.substring(0, separatorIndex).trim(),
+            remainder.substring(separatorIndex + connector.length).trim(),
+        )
+    }
+}
 
 @Composable
 fun HomeScreen(app: App, onOpenSettings: () -> Unit) {
@@ -122,6 +151,17 @@ fun HomeScreen(app: App, onOpenSettings: () -> Unit) {
                 onExecute = {
                     app.setBarEnabled(false)
                     termClient.echo("bar hidden — type `bar` to bring it back")
+                },
+            ),
+            CommandItem(
+                id = "cmd:alias", label = "alias",
+                pinyin = PinyinUtil.toPinyin("alias"),
+                initials = PinyinUtil.toInitials("alias"),
+                icon = null,
+                imageVector = Icons.Default.Settings,
+                onExecute = {
+                    termClient.echo("alias usage: alias.<name>.<target>")
+                    termClient.echo("e.g. alias.wx.wechat binds 'wx' as alias for WeChat")
                 },
             ),
         ).filter { it.label !in SHELL_RESERVED_COMMANDS }
@@ -191,6 +231,23 @@ fun HomeScreen(app: App, onOpenSettings: () -> Unit) {
             return
         }
         storage.recordLaunch(item.id)
+        // Attribute the launch to the underlying item as well, so launching
+        // through an alias or a pinned shortcut keeps growing the target's
+        // frequency instead of scattering counts across id namespaces.
+        when (item) {
+            is AliasItem -> storage.recordLaunch(item.target.id)
+            is PinnedItem -> {
+                val pin = item.pin
+                val matches = allApps.filter { app ->
+                    app.packageName == pin.packageName &&
+                        (pin.componentName == null || app.id == "${pin.packageName}/${pin.componentName}")
+                }
+                // Only attribute when unambiguous: a single app for the package,
+                // or an exact component match.
+                if (matches.size == 1) storage.recordLaunch(matches[0].id)
+            }
+            else -> {}
+        }
         termClient.echo("launched: ${item.label}")
     }
 
@@ -343,14 +400,41 @@ fun HomeScreen(app: App, onOpenSettings: () -> Unit) {
 
     var pinnedEntry by remember { mutableStateOf<ChipEntry?>(null) }
 
+    /**
+     * Direct-mode alias accelerator: when the input exactly equals an alias
+     * name, resolve deterministically to its bound target (following alias
+     * chains). The target is placed at the top of the candidate list, but the
+     * normal fuzzy matches still follow — the alias match is only a priority
+     * boost, not an exclusive replacement. Returns null in chip mode or when
+     * there is no exact match.
+     */
+    fun directAliasTarget(query: String): LaunchableItem? {
+        if (settings.aliasBehavior != Settings.ALIAS_BEHAVIOR_DIRECT) return null
+        val name = query.trim()
+        if (name.isEmpty()) return null
+        val def = aliases.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return null
+        val targetId = resolveAliasTargetId(def.targetId, aliases.associateBy { it.name }) ?: return null
+        if (hidden.any { it.id == targetId }) return null
+        val items = buildAllItems(allApps, pins, terminalCommands, emptyList())
+        return items.firstOrNull { it.id == targetId }
+    }
+
     /** 当前输入对应的候选列表：长按置顶项（若有）提到首位。显示与回车决策共用，保证"显示即拦截"。 */
     fun singleQueryList(query: String): List<LaunchableItem> {
-        val cands = computeVisible(searcher, allApps, pins, hidden, usage, userPins, query, terminalCommands, aliases)
-        val p = pinnedEntry
-        if (p is LaunchableItem && p in cands) {
-            return listOf(p) + cands.filter { it != p }
+        val includeAliases = settings.aliasBehavior != Settings.ALIAS_BEHAVIOR_DIRECT
+        val cands = computeVisible(searcher, allApps, pins, hidden, usage, userPins, query, terminalCommands, aliases, includeAliases)
+        val direct = directAliasTarget(query)
+        val merged = if (direct != null) {
+            // Exact alias match wins priority; fuzzy matches still follow.
+            listOf(direct) + cands.filter { it != direct }
+        } else {
+            cands
         }
-        return cands
+        val p = pinnedEntry
+        if (p is LaunchableItem && p in merged) {
+            return listOf(p) + merged.filter { it != p }
+        }
+        return merged
     }
 
     /**
@@ -364,6 +448,10 @@ fun HomeScreen(app: App, onOpenSettings: () -> Unit) {
         if (connector.isEmpty() || !trimmed.contains(connector)) return null
         val appPart = trimmed.substringBefore(connector).trim()
         if (appPart.isBlank()) return null
+        // Direct-mode alias: an exact alias name is an explicit reference to
+        // its target, regardless of fuzzy-match confidence.
+        val direct = directAliasTarget(appPart)
+        if (direct != null) return direct
         val cands = singleQueryList(appPart)
         val top = cands.firstOrNull() ?: return null
         val sc = AppSearcher.scoreItem(top, appPart, appPart.lowercase())
@@ -379,6 +467,28 @@ fun HomeScreen(app: App, onOpenSettings: () -> Unit) {
         val trimmed = line.trim()
         if (trimmed.isEmpty()) return false
         val connector = settings.connector
+
+        // Built-in alias command: alias.<name>.<target>. The target is whatever
+        // the suggestion bar would launch for the final query, including apps,
+        // pinned shortcuts, built-in commands and other aliases.
+        val aliasCommand = parseAliasCommandInput(trimmed, connector)
+        if (aliasCommand != null) {
+            val aliasName = aliasCommand.aliasName
+            val targetQuery = aliasCommand.targetQuery
+            if (aliasName.isEmpty() || targetQuery.isNullOrEmpty()) {
+                termClient.echo("alias usage: alias.<name>.<target>")
+                return true
+            }
+            val top = singleQueryList(targetQuery).firstOrNull()
+            if (top == null) {
+                termClient.echo("alias target not found: $targetQuery")
+                return true
+            }
+            storage.setAlias(aliasName, top.id)
+            termClient.echo("aliased '$aliasName' -> ${top.label}")
+            return true
+        }
+
         if (connector.isNotEmpty() && trimmed.contains(connector)) {
             val app = appFromLine(line) ?: return false
             if (app is AliasItem || app is CommandItem) return false
@@ -391,6 +501,8 @@ fun HomeScreen(app: App, onOpenSettings: () -> Unit) {
         // "Show is intercept": the Enter decision uses exactly the same ranked
         // candidate list as the suggestion bar. No confidence gate — SuggestionBar
         // wins whenever it has a match, and a plain command falls through otherwise.
+        // In direct mode an exact alias name already resolves to its target
+        // inside singleQueryList, so Enter launches it from here as well.
         val top = singleQueryList(trimmed).firstOrNull() ?: return false
         launchItem(top)
         return true
@@ -434,10 +546,36 @@ fun HomeScreen(app: App, onOpenSettings: () -> Unit) {
 
     fun barEntries(text: String): List<ChipEntry> {
         val trimmed = text.trim()
+        val includeAliases = settings.aliasBehavior != Settings.ALIAS_BEHAVIOR_DIRECT
         if (trimmed.isEmpty()) {
-            return computeVisible(searcher, allApps, pins, hidden, usage, userPins, "", terminalCommands, aliases)
+            return computeVisible(searcher, allApps, pins, hidden, usage, userPins, "", terminalCommands, aliases, includeAliases)
         }
         val connector = settings.connector
+
+        // Built-in alias workflow:
+        // alias        -> normal candidate list (includes the `alias` command)
+        // alias.       -> "adding alias" hint
+        // alias.xx     -> "bind xx to ..." hint
+        // alias.xx.    -> normal default launch list
+        // alias.xx.yy  -> launch list matched by yy, with the same ranking
+        val aliasCommand = parseAliasCommandInput(trimmed, connector)
+        if (aliasCommand != null) {
+            val aliasName = aliasCommand.aliasName
+            val targetQuery = aliasCommand.targetQuery
+            return when {
+                aliasName.isEmpty() -> listOf(
+                    ChipHint(id = "alias-hint:adding", label = "正在添加别名..."),
+                )
+                targetQuery == null -> listOf(
+                    ChipHint(
+                        id = "alias-hint:target:$aliasName",
+                        label = "将${aliasName}绑定到...",
+                    ),
+                )
+                else -> singleQueryList(targetQuery)
+            }
+        }
+
         if (connector.isNotEmpty() && trimmed.contains(connector)) {
             val appPart = trimmed.substringBefore(connector).trim()
             val actionPart = trimmed.substringAfter(connector).trim()
@@ -445,6 +583,9 @@ fun HomeScreen(app: App, onOpenSettings: () -> Unit) {
             if (app is AliasItem || app is CommandItem) return emptyList()
             return AppSearcher.searchActions(getActionsForItem(app), actionPart)
         }
+
+        // singleQueryList already resolves exact direct-mode aliases to their
+        // targets and excludes aliases from the fuzzy pool, so no extra filter.
         return singleQueryList(trimmed)
     }
 
@@ -459,7 +600,7 @@ fun HomeScreen(app: App, onOpenSettings: () -> Unit) {
         if (entry is LaunchableItem) launchItem(entry)
     }
 
-    val chipEntries = remember(allApps, pins, hidden, usage, userPins, aliases, promptText, terminalCommands) {
+    val chipEntries = remember(allApps, pins, hidden, usage, userPins, aliases, promptText, terminalCommands, settings) {
         barEntries(promptText)
     }
 
@@ -574,6 +715,23 @@ private fun decodePinnedIcon(path: String): android.graphics.drawable.Drawable? 
         }
     }
 
+/**
+ * Follows alias chains to a concrete target id. Returns null on cycles or
+ * dangling references. Concrete ids (apps, pins, commands) are returned as-is.
+ */
+internal fun resolveAliasTargetId(
+    startId: String,
+    aliasesByName: Map<String, AliasDefinition>,
+): String? {
+    var cur = startId
+    val seen = mutableSetOf<String>()
+    while (cur.startsWith("alias:")) {
+        if (!seen.add(cur)) return null
+        cur = aliasesByName[cur.removePrefix("alias:")]?.targetId ?: return null
+    }
+    return cur
+}
+
 private fun buildAllItems(
     apps: List<AppItem>,
     pinned: List<PinnedShortcut>,
@@ -593,13 +751,8 @@ private fun buildAllItems(
     val byId = base.associateBy { it.id }
     val byName = aliases.associateBy { it.name }
     val aliasItems = aliases.mapNotNull { def ->
-        var cur = def.targetId
-        val seen = mutableSetOf<String>()
-        while (cur.startsWith("alias:")) {
-            if (!seen.add(cur)) return@mapNotNull null
-            cur = byName[cur.removePrefix("alias:")]?.targetId ?: return@mapNotNull null
-        }
-        val target = byId[cur] ?: return@mapNotNull null
+        val targetId = resolveAliasTargetId(def.targetId, byName) ?: return@mapNotNull null
+        val target = byId[targetId] ?: return@mapNotNull null
         AliasItem(
             id = "alias:${def.name}",
             label = def.name,
@@ -624,9 +777,11 @@ private fun computeVisible(
     query: String,
     commands: List<CommandItem>,
     aliases: List<AliasDefinition>,
+    includeAliases: Boolean = true,
 ): List<LaunchableItem> {
     val hiddenIds = hidden.mapTo(HashSet()) { it.id }
-    val all = buildAllItems(apps, pins, commands, aliases).filter { it.id !in hiddenIds }
+    val poolAliases = if (includeAliases) aliases else emptyList()
+    val all = buildAllItems(apps, pins, commands, poolAliases).filter { it.id !in hiddenIds }
     if (query.isBlank()) {
         val pinSet = userPins.toHashSet()
         val pinnedTop = all.filter { it.id in pinSet }

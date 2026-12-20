@@ -2,6 +2,8 @@ package cafe.jiahui.terminallauncher.search
 
 import cafe.jiahui.terminallauncher.model.Action
 import cafe.jiahui.terminallauncher.model.LaunchableItem
+import kotlin.math.ln
+import kotlin.math.min
 
 class AppSearcher {
 
@@ -23,7 +25,7 @@ class AppSearcher {
         return scored
             .sortedWith(
                 compareBy<Scored>(
-                    { scoreTier(it.score) },
+                    { rankKey(it.score, frequency(it.item.id)) },
                     { -(frequency(it.item.id)) },
                     { it.score },
                     { it.item.label.lowercase() },
@@ -69,6 +71,19 @@ class AppSearcher {
             return items.sortedWith(
                 compareBy<LaunchableItem>({ -(frequency(it.id)) }, { it.label.lowercase() })
             )
+        }
+
+        /**
+         * Composite ranking key (lower is better): match quality minus a usage
+         * bonus. The bonus is logarithmic and capped, so frequently launched
+         * items can climb across match-quality tiers, but relevance still
+         * dominates for moderate usage — an item used ~15 times can overtake
+         * one match step, and the cap keeps a very popular weak match from
+         * beating every exact match forever.
+         */
+        fun rankKey(score: Int, frequency: Long): Double {
+            val bonus = min(0.25 * ln(frequency.toDouble() + 1) / ln(2.0), 2.5)
+            return score - bonus
         }
 
         fun scoreTier(score: Int): Int = when (score) {

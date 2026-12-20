@@ -13,15 +13,19 @@ data class Settings(
     val envMode: String = ENV_MODE_UNSPECIFIED,
     /** User opted to keep using the system shell instead of the bundled env. */
     val useSystemShell: Boolean = false,
+    /** Alias behavior: "chip" shows suggestion chips, "direct" launches immediately. */
+    val aliasBehavior: String = ALIAS_BEHAVIOR_CHIP,
 ) {
     companion object {
         const val THEME_SYSTEM = "system"
         const val THEME_LIGHT = "light"
         const val THEME_DARK = "dark"
         const val DEFAULT_CONNECTOR = "."
-        val DEFAULT_PASS_THROUGH = listOf("clear", "alias")
+        val DEFAULT_PASS_THROUGH = listOf("clear")
         const val ENV_MODE_UNSPECIFIED = ""
         const val ENV_MODE_PROOT = "PROOT"
         const val ENV_MODE_SYMLINK = "SYMLINK"
+        const val ALIAS_BEHAVIOR_CHIP = "chip"
+        const val ALIAS_BEHAVIOR_DIRECT = "direct"
     }
 }

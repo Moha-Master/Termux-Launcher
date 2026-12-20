@@ -160,6 +160,44 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
+                Text("别名行为")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ToggleButton(
+                        checked = settings.aliasBehavior == Settings.ALIAS_BEHAVIOR_CHIP,
+                        onCheckedChange = { storage.updateSettings { it.copy(aliasBehavior = Settings.ALIAS_BEHAVIOR_CHIP) } },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("显示 chip") }
+                    ToggleButton(
+                        checked = settings.aliasBehavior == Settings.ALIAS_BEHAVIOR_DIRECT,
+                        onCheckedChange = { storage.updateSettings { it.copy(aliasBehavior = Settings.ALIAS_BEHAVIOR_DIRECT) } },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("直接匹配") }
+                }
+                Text(
+                    text = if (settings.aliasBehavior == Settings.ALIAS_BEHAVIOR_CHIP) {
+                        "别名作为候选项出现在 chip 列表中，按回车或点击 chip 启动"
+                    } else {
+                        "别名自身不出现在候选列表；输入精确的别名内容时，绑定目标置顶，其余匹配照常跟随"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            SettingsSection("别名管理") {
+                val aliases by storage.aliases.collectAsState()
+                if (aliases.isEmpty()) {
+                    Text("暂无别名", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    aliases.forEach { alias ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${alias.name} → ${alias.targetId}", modifier = Modifier.weight(1f))
+                            IconButton(onClick = { storage.removeAlias(alias.name) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "删除别名")
+                            }
+                        }
+                    }
+                }
             }
 
             SettingsSection("环境") {
