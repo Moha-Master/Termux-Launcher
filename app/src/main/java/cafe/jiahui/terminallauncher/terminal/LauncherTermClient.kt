@@ -172,8 +172,25 @@ class LauncherTermClient(private val context: Context) : TerminalSessionClient, 
 
     // ---- TerminalSessionClient ----
 
+    private var lastRenderWarnAt = 0L
+
     override fun onTextChanged(changedSession: TerminalSession) {
-        view?.onScreenUpdated()
+        val v = view
+        if (v == null || !v.isAttachedToWindow) {
+            // Diagnostics: this state means the screen keeps stale content while
+            // prompt scraping (and thus the chip bar) still works. Rate-limited.
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - lastRenderWarnAt > 2000) {
+                lastRenderWarnAt = now
+                Log.w(
+                    "LauncherTermClient",
+                    "onTextChanged but view unusable (null=${v == null}, " +
+                        "attached=${v?.isAttachedToWindow}) — terminal display will stay stale",
+                )
+            }
+        } else {
+            v.onScreenUpdated()
+        }
         schedulePromptScrape(changedSession)
     }
 

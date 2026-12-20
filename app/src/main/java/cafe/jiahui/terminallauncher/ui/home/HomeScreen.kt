@@ -645,13 +645,24 @@ fun HomeScreen(app: App, onOpenSettings: () -> Unit) {
                         false
                     }
                 }
+                android.util.Log.i("HomeScreen", "terminal view created")
                 view
             },
             update = { v ->
                 // Font choice changes without recreating the view (factory runs once).
                 v.setTypeface(monoTypeface)
+                // Self-heal the client's view reference. The Compose AndroidView
+                // release ordering can transiently leave it null or stale, which
+                // freezes terminal rendering (onTextChanged -> view?.onScreenUpdated()
+                // becomes a no-op) and makes isTerminalViewSelected() lie to the IME.
+                termClient.view = v
             },
-            onRelease = { termClient.view = null },
+            onRelease = { released ->
+                // Only drop the reference if it still points at this view, so a
+                // late release from a previous view can't clear the current one.
+                if (termClient.view === released) termClient.view = null
+                android.util.Log.i("HomeScreen", "terminal view released")
+            },
         )
         if (barEnabled) {
             // Rebuild the bar whenever the active theme changes (palette colors and

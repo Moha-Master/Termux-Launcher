@@ -326,7 +326,13 @@ public final class TerminalView extends View {
         // an alternate view is not selected, like an EditText. This is necessary if an activity is
         // initially started with the alternate view or if activity is returned to from another app
         // and the alternate view was the one selected the last time.
-        if (mClient.isTerminalViewSelected()) {
+        //
+        // LOCAL PATCH: also trust this view's own focus state. The client's view
+        // reference can be transiently stale (Compose AndroidView release race);
+        // a stale "not selected" here would hand the IME a normal-text inputType
+        // and make it compose/intercept instead of passing characters straight
+        // through to the terminal.
+        if (mClient.isTerminalViewSelected() || isFocused()) {
             if (mClient.shouldEnforceCharBasedInput()) {
                 // Some keyboards seems do not reset the internal state on TYPE_NULL.
                 // Affects mostly Samsung stock keyboards.
